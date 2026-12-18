@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Món Quà Giáng Sinh Ver 3</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: radial-gradient(circle at 50% 40%, #122338 0%, #050a14 100%);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: white;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    position: absolute;
+    top: 0; left: 0;
+    z-index: 1;
+  }
+  /* Đồi tuyết mềm mại dưới đáy */
+  .snow-hill {
+    position: absolute;
+    bottom: -14vh;
+    left: -15vw;
+    width: 130vw;
+    height: 26vh;
+    background: radial-gradient(ellipse at top, #ffffff 0%, #e1eef9 55%, #a3c1de 100%);
+    border-radius: 50% 50% 0 0;
+    z-index: 2;
+    box-shadow: 0 -15px 45px rgba(255, 255, 255, 0.35);
+  }
+  /* Cụm hộp quà nét vẽ phát sáng dưới gốc cây giống video */
+  .gifts-row {
+    position: absolute;
+    bottom: 10.5vh;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .glow-gift {
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.4), inset 0 0 8px rgba(255, 255, 255, 0.2);
+    position: relative;
+    border-radius: 2px;
+  }
+  .glow-gift::before {
+    content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    width: 2px; height: 100%; background: rgba(255, 255, 255, 0.85);
+  }
+  .glow-gift::after {
+    content: ''; position: absolute; top: 30%; left: 0;
+    width: 100%; height: 2px; background: rgba(255, 255, 255, 0.85);
+  }
+  .g-s { width: 24px; height: 22px; }
+  .g-m { width: 32px; height: 28px; }
+  .g-l { width: 38px; height: 34px; }
+
+  /* Bảng điều khiển nhanh (Sẽ tự ẩn khi quay video) */
+  .toolbar {
+    position: absolute;
+    top: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    gap: 8px;
+    background: rgba(15, 28, 46, 0.75);
+    backdrop-filter: blur(10px);
+    padding: 8px 14px;
+    border-radius: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    transition: opacity 0.4s ease;
+    white-space: nowrap;
+  }
+  .toolbar.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .btn {
+    background: rgba(255, 255, 255, 0.15);
+    border: none;
+    color: white;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.3); }
+  .btn-primary { background: #e63946; font-weight: bold; }
+  input[type="file"] { display: none; }
+
+  /* Nút hiện lại thanh công cụ nhỏ xíu ở góc khi cần */
+  .show-ui-btn {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    z-index: 15;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    border: none;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 14px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<button class="show-ui-btn" onclick="toggleToolbar()" title="Ẩn/Hiện menu">⚙️</button>
+
+<!-- Thanh công cụ chọn ảnh trực tiếp từ máy & Ẩn giao diện để quay video -->
+<div class="toolbar" id="toolbar">
+  <label class="btn btn-primary">
+    🖼️ Chọn Ảnh Của Bạn
+    <input type="file" id="photoInput" accept="image/*" multiple onchange="handlePhotos(event)">
+  </label>
+  <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Nhạc</button>
+  <button class="btn" onclick="hideForRecord()">🎥 Quay Video</button>
+</div>
+
+<canvas id="canvas"></canvas>
+<div class="snow-hill"></div>
+
+<!-- Hàng hộp quà nét sáng dưới gốc cây -->
+<div class="gifts-row">
+  <div class="glow-gift g-s"></div>
+  <div class="glow-gift g-m"></div>
+  <div class="glow-gift g-l"></div>
+  <div class="glow-gift g-m"></div>
+  <div class="glow-gift g-s"></div>
+</div>
+
+<!-- Nhạc Giáng Sinh (Có thể đổi sang file mp3 của bạn nếu muốn) -->
+<audio id="bgMusic" loop>
+  <source src="https://pixabay.com" type="audio/mpeg">
+</audio>
+
+<script>
+  // =========================================================
+  // 1. DANH SÁCH ẢNH MẶC ĐỊNH (Nếu chưa chọn ảnh từ máy)
+  // =========================================================
+  let userImages = [];
+  const defaultUrls = [
+    "https://unsplash.com",
+    "https://unsplash.com",
+    "https://unsplash.com",
+    "https://unsplash.com"
+  ];
+
+  function loadImages(urls) {
+    userImages = [];
+    urls.forEach(url => {
+      const img = new Image();
+      img.crossOrigin = "Anonymous";
+      img.src = url;
+      img.onload = () => userImages.push(img);
+    });
+  }
+  loadImages(defaultUrls);
+
+  // Xử lý khi bạn bấm nút "Chọn Ảnh Của Bạn" trực tiếp trên điện thoại
+  function handlePhotos(event) {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+    userImages = [];
+    Array.from(files).forEach(file => {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.src = e.target.result;
+        img.onload = () => userImages.push(img);
+      };
+      reader.readAsDataURL(file);
+    });
+    playAudio();
+  }
+
+  // =========================================================
+  // 2. ĐIỀU KHIỂN NHẠC & CHẾ ĐỘ QUAY VIDEO SẠCH MÀN HÌNH
+  // =========================================================
+  const audio = document.getElementById('bgMusic');
+  const musicBtn = document.getElementById('musicBtn');
+  const toolbar = document.getElementById('toolbar');
+  let isPlaying = false;
+
+  function playAudio() {
+    if (!isPlaying) {
+      audio.play().then(() => {
+        isPlaying = true;
+        musicBtn.innerText = "🔊 Tắt Nhạc";
+      }).catch(() => {});
+    }
+  }
+
+  function toggleMusic() {
+    if (isPlaying) {
+      audio.pause();
+      isPlaying = false;
+      musicBtn.innerText = "🔇 Bật Nhạc";
+    } else {
+      playAudio();
+    }
+  }
+
+  function hideForRecord() {
+    playAudio();
+    toolbar.classList.add('hidden');
+  }
+
+  function toggleToolbar() {
+    toolbar.classList.toggle('hidden');
+  }
+
+  document.body.addEventListener('click', playAudio, { once: true });
+
+  // =========================================================
+  // 3. HIỆU ỨNG CÂY THÔNG, NƠ SÁNG & ẢNH TỰ BAY TỪ HỘP QUÀ
+  // =========================================================
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  let width, height;
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Hạt ánh sáng cây thông 3D (Tông xanh ngọc - trắng - vàng ấm giống video)
+  const treeParticles = [];
+  const numParticles = 1800;
+  const colors = ['#74c69d', '#95d5b2', '#d8f3dc', '#ffffff', '#ffe5ec', '#ffd166', '#a8dadc'];
+
+  for (let i = 0; i < numParticles; i++) {
+    const p = i / numParticles;
+    // Tạo tầng lá thông tự nhiên hơn
+    const branchWave = Math.sin(p * Math.PI * 14) * 0.08 * p;
+    const radius = (p * 0.85 + branchWave) * Math.min(width * 0.42, height * 0.28);
+    treeParticles.push({
+      p: p,
+      angle: i * 0.42,
+      radius: Math.max(0, radius),
+      size: Math.random() * 2.2 + 0.7,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      blinkSpeed: Math.random() * 0.06 + 0.02,
+      blinkOffset: Math.random() * Math.PI * 2
+    });
+  }
+
+  // Dải ruy băng ánh sáng quấn quanh cây thông
+  const ribbonParticles = [];
+  for (let i = 0; i < 320; i++) {
+    const p = i / 320;
+    ribbonParticles.push({
+      p: p,
+      angle: p * Math.PI * 10,
+      radius: p * Math.min(width * 0.43, height * 0.29)
+    });
+  }
+
+  // Nơ / Cỏ 4 lá nét mảnh phát sáng bay lơ lửng
+  const floatingBows = Array.from({ length: 14 }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * (height * 0.8),
+    size: Math.random() * 7 + 9,
+    speedY: Math.random() * 0.25 + 0.1,
+    angle: Math.random() * Math.PI * 2,
+    spin: (Math.random() - 0.5) * 0.015
+  }));
+
+  // Tuyết rơi dày và mịn
+  const snowflakes = Array.from({ length: 150 }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    r: Math.random() * 2.2 + 0.6,
+    speed: Math.random() * 1.1 + 0.4,
+    drift: Math.random() * 0.4 - 0.2
+  }));
+
+  // Quản lý các khung ảnh tự động bay lên từ hộp quà
+  const flyingPhotos = [];
+  let lastSpawnTime = 0;
+  let currentImgIndex = 0;
+
+  function spawnFlyingPhoto() {
+    if (userImages.length === 0) return;
+    const img = userImages[currentImgIndex % userImages.length];
+    currentImgIndex++;
+
+    // Xen kẽ bay sang trái hoặc phải cây thông để không che mất cây
+    const side = currentImgIndex % 2 === 0 ? 1 : -1;
+    const targetX = width / 2 + side * (Math.random() * (width * 0.22) + width * 0.14);
+
+    flyingPhotos.push({
+      img: img,
+      x: width / 2,
+      y: height * 0.85,
+      targetX: targetX,
+      targetY: height * (0.25 + Math.random() * 0.35),
+      scale: 0.05,
+      targetScale: Math.min(width, height) * 0.0011,
+      alpha: 0,
+      life: 0,
+      maxLife: 420, // Tồn tại khoảng 7 giây
+      tilt: (Math.random() - 0.5) * 0.25
+    });
+  }
+
+  function drawBow(x, y, size, angle) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = 'rgba(215, 240, 255, 0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = '#ffffff';
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
